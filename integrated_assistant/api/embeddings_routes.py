@@ -4,7 +4,7 @@ Provides endpoints for embedding generation and similarity search
 """
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, validator
 from typing import List, Optional
 import logging
 
@@ -19,25 +19,38 @@ router = APIRouter(prefix="/embeddings", tags=["embeddings"])
 
 # Pydantic models for request/response
 class EmbeddingRequest(BaseModel):
-    text: str
+    text: str = Field(..., min_length=1, max_length=10000, description="Text to generate embedding for")
 
 class EmbeddingResponse(BaseModel):
     embedding: List[float]
     dimensions: int
 
 class StoreEmbeddingRequest(BaseModel):
-    item_type: str
-    item_id: str
-    text: str
+    item_type: str = Field(..., min_length=1, max_length=20, description="Type of item (message, summary, task)")
+    item_id: str = Field(..., min_length=1, max_length=100, description="ID of the item", pattern=r'^[a-zA-Z0-9_-]+$')
+    text: str = Field(..., min_length=1, max_length=10000, description="Text content to generate and store embedding for")
+    
+    @validator('item_type')
+    def validate_item_type(cls, v):
+        allowed_types = ['message', 'summary', 'task']
+        if v.lower() not in allowed_types:
+            raise ValueError(f'Item type must be one of: {", ".join(allowed_types)}')
+        return v.lower()
 
 class StoreEmbeddingResponse(BaseModel):
     success: bool
     message: str
 
 class SimilaritySearchRequest(BaseModel):
-    query_text: Optional[str] = None
-    summary_id: Optional[str] = None
-    top_k: int = 3
+    query_text: Optional[str] = Field(None, min_length=1, max_length=10000, description="Text to search for similar items")
+    summary_id: Optional[str] = Field(None, min_length=1, max_length=100, description="Summary ID to search for similar items", pattern=r'^[a-zA-Z0-9_-]+$')
+    top_k: int = Field(3, ge=1, le=100, description="Number of similar items to return")
+    
+    @validator('top_k')
+    def validate_top_k(cls, v):
+        if v < 1 or v > 100:
+            raise ValueError('top_k must be between 1 and 100')
+        return v
 
 class SimilarItem(BaseModel):
     item_type: str

@@ -13,6 +13,7 @@ import logging
 from api.orchestrator_routes import router as orchestrator_router
 from api.embeddings_routes import router as embeddings_router
 from api.rl_routes import router as rl_router
+from config.config import config
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -25,13 +26,21 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Add CORS middleware
+# Configure CORS with more restrictive settings for production
+# In production, replace with your actual frontend domains
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "https://your-frontend.com",
+        "https://admin.yourdomain.com",
+        "http://localhost:3000",  # For local development
+        "http://127.0.0.1:3000"   # For local development
+    ],
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
+    # Expose headers that might be needed by the frontend
+    expose_headers=["Content-Disposition"],
 )
 
 # Include routers from both systems
@@ -56,4 +65,4 @@ async def health_check():
     return {"status": "healthy"}
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=8001)
+    uvicorn.run(app, host=config.API_HOST, port=config.API_PORT)

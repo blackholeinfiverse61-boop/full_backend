@@ -34,7 +34,7 @@ server.tool(
       if (conversation_id) payload.conversation_id = conversation_id;
       if (message_id) payload.message_id = message_id;
 
-      const response = await axios.post(`${API_BASE_URL}/pipeline`, payload, {
+      const response = await axios.post(`${API_BASE_URL}/api/v1/orchestrator/pipeline`, payload, {
         headers: {
           'Content-Type': 'application/json'
         }
@@ -87,7 +87,7 @@ server.tool(
       if (conversation_id) payload.conversation_id = conversation_id;
       if (message_id) payload.message_id = message_id;
 
-      const response = await axios.post(`${API_BASE_URL}/summarize`, payload, {
+      const response = await axios.post(`${API_BASE_URL}/api/v1/orchestrator/summarize`, payload, {
         headers: {
           'Content-Type': 'application/json'
         }
@@ -126,7 +126,7 @@ server.tool(
   },
   async ({ summary_id }) => {
     try {
-      const response = await axios.post(`${API_BASE_URL}/process_summary`, {
+      const response = await axios.post(`${API_BASE_URL}/api/v1/orchestrator/process_summary`, {
         summary_id
       }, {
         headers: {
@@ -176,7 +176,7 @@ server.tool(
       };
       if (comment) payload.comment = comment;
 
-      const response = await axios.post(`${API_BASE_URL}/feedback`, payload, {
+      const response = await axios.post(`${API_BASE_URL}/api/v1/orchestrator/feedback`, payload, {
         headers: {
           'Content-Type': 'application/json'
         }
@@ -225,7 +225,7 @@ server.tool(
       if (metadata) payload.metadata = metadata;
 
       // Add security measures for embedding
-      const response = await axios.post(`${API_BASE_URL}/rl_feedback`, payload, {
+      const response = await axios.post(`${API_BASE_URL}/api/v1/orchestrator/rl_feedback`, payload, {
         headers: {
           'Content-Type': 'application/json',
           // Add any additional security headers if needed
@@ -258,6 +258,174 @@ server.tool(
   }
 );
 
+// Add a tool for generating embeddings
+server.tool(
+  "generate_embedding",
+  {
+    text: z.string().describe("Text to generate embedding for")
+  },
+  async ({ text }) => {
+    try {
+      const response = await axios.post(`${API_BASE_URL}/api/v1/embeddings/generate`, {
+        text
+      }, {
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(response.data, null, 2),
+          },
+        ],
+      };
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Generate embedding API error: ${error.response?.data?.detail || error.message}`,
+            },
+          ],
+          isError: true,
+        };
+      }
+      throw error;
+    }
+  }
+);
+
+// Add a tool for storing embeddings
+server.tool(
+  "store_embedding",
+  {
+    item_type: z.string().describe("Type of item (message, summary, task)"),
+    item_id: z.string().describe("ID of the item"),
+    text: z.string().describe("Text content to generate and store embedding for")
+  },
+  async ({ item_type, item_id, text }) => {
+    try {
+      const response = await axios.post(`${API_BASE_URL}/api/v1/embeddings/store`, {
+        item_type,
+        item_id,
+        text
+      }, {
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(response.data, null, 2),
+          },
+        ],
+      };
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Store embedding API error: ${error.response?.data?.detail || error.message}`,
+            },
+          ],
+          isError: true,
+        };
+      }
+      throw error;
+    }
+  }
+);
+
+// Add a tool for searching similar items
+server.tool(
+  "search_similar_items",
+  {
+    query_text: z.string().optional().describe("Text to search for similar items"),
+    summary_id: z.string().optional().describe("Summary ID to search for similar items"),
+    top_k: z.number().optional().describe("Number of similar items to return (default: 3)")
+  },
+  async ({ query_text, summary_id, top_k }) => {
+    try {
+      const payload: any = {};
+      if (query_text) payload.query_text = query_text;
+      if (summary_id) payload.summary_id = summary_id;
+      if (top_k) payload.top_k = top_k;
+
+      const response = await axios.post(`${API_BASE_URL}/api/v1/embeddings/search`, payload, {
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(response.data, null, 2),
+          },
+        ],
+      };
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Search similar items API error: ${error.response?.data?.detail || error.message}`,
+            },
+          ],
+          isError: true,
+        };
+      }
+      throw error;
+    }
+  }
+);
+
+// Add a tool for indexing existing items
+server.tool(
+  "index_existing_items",
+  {},
+  async () => {
+    try {
+      const response = await axios.post(`${API_BASE_URL}/api/v1/embeddings/index`, {}, {
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(response.data, null, 2),
+          },
+        ],
+      };
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Index existing items API error: ${error.response?.data?.detail || error.message}`,
+            },
+          ],
+          isError: true,
+        };
+      }
+      throw error;
+    }
+  }
+);
 
 // Start receiving messages on stdin and sending messages on stdout
 const transport = new StdioServerTransport();

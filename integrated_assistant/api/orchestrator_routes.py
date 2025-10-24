@@ -4,11 +4,12 @@ Mirrors the functionality of the TypeScript MCP server
 """
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, validator
 from typing import Optional
 import logging
 from datetime import datetime
 import uuid
+import re
 
 # Import components from secure embeddings system
 from services.embedding_service import embedding_service
@@ -24,33 +25,69 @@ router = APIRouter(prefix="/orchestrator", tags=["orchestrator"])
 
 # Pydantic models for request/response
 class PipelineRequest(BaseModel):
-    user_id: str
-    platform: str
-    message_text: str
-    timestamp: str
-    conversation_id: Optional[str] = None
-    message_id: Optional[str] = None
+    user_id: str = Field(..., min_length=1, max_length=100, description="User ID for the message")
+    platform: str = Field(..., min_length=1, max_length=50, description="Platform of the message (e.g., email, whatsapp, instagram)")
+    message_text: str = Field(..., min_length=1, max_length=10000, description="The text content of the message")
+    timestamp: str = Field(..., description="ISO 8601 timestamp of the message")
+    conversation_id: Optional[str] = Field(None, min_length=1, max_length=100, description="Optional conversation ID")
+    message_id: Optional[str] = Field(None, min_length=1, max_length=100, description="Optional message ID")
+    
+    @validator('timestamp')
+    def validate_timestamp(cls, v):
+        try:
+            datetime.fromisoformat(v.replace('Z', '+00:00'))
+            return v
+        except ValueError:
+            raise ValueError('Timestamp must be in ISO 8601 format')
+    
+    @validator('platform')
+    def validate_platform(cls, v):
+        allowed_platforms = ['email', 'whatsapp', 'instagram', 'facebook', 'twitter', 'sms', 'web']
+        if v.lower() not in allowed_platforms:
+            raise ValueError(f'Platform must be one of: {", ".join(allowed_platforms)}')
+        return v.lower()
 
 class SummarizeRequest(BaseModel):
-    user_id: str
-    platform: str
-    message_text: str
-    timestamp: str
-    conversation_id: Optional[str] = None
-    message_id: Optional[str] = None
+    user_id: str = Field(..., min_length=1, max_length=100, description="User ID for the message")
+    platform: str = Field(..., min_length=1, max_length=50, description="Platform of the message")
+    message_text: str = Field(..., min_length=1, max_length=10000, description="The text content of the message")
+    timestamp: str = Field(..., description="ISO 8601 timestamp of the message")
+    conversation_id: Optional[str] = Field(None, min_length=1, max_length=100, description="Optional conversation ID")
+    message_id: Optional[str] = Field(None, min_length=1, max_length=100, description="Optional message ID")
+    
+    @validator('timestamp')
+    def validate_timestamp(cls, v):
+        try:
+            datetime.fromisoformat(v.replace('Z', '+00:00'))
+            return v
+        except ValueError:
+            raise ValueError('Timestamp must be in ISO 8601 format')
+    
+    @validator('platform')
+    def validate_platform(cls, v):
+        allowed_platforms = ['email', 'whatsapp', 'instagram', 'facebook', 'twitter', 'sms', 'web']
+        if v.lower() not in allowed_platforms:
+            raise ValueError(f'Platform must be one of: {", ".join(allowed_platforms)}')
+        return v.lower()
 
 class ProcessSummaryRequest(BaseModel):
-    summary_id: str
+    summary_id: str = Field(..., min_length=1, max_length=100, description="Summary ID to process into a task", pattern=r'^[a-zA-Z0-9_-]+$')
 
 class SubmitFeedbackRequest(BaseModel):
-    summary_id: str
-    rating: str  # "up" or "down"
-    comment: Optional[str] = None
+    summary_id: str = Field(..., min_length=1, max_length=100, description="Summary ID to provide feedback on", pattern=r'^[a-zA-Z0-9_-]+$')
+    rating: str = Field(..., description="Feedback rating")
+    comment: Optional[str] = Field(None, max_length=1000, description="Optional comment")
+    
+    @validator('rating')
+    def validate_rating(cls, v):
+        if v not in ['up', 'down']:
+            raise ValueError('Rating must be either "up" or "down"')
+        return v
 
 class RLFeedbackRequest(BaseModel):
-    summary_id: str
-    reward: float
-    metadata: Optional[dict] = None
+    summary_id: str = Field(..., min_length=1, max_length=100, description="Summary ID for RL feedback", pattern=r'^[a-zA-Z0-9_-]+$')
+    reward: float = Field(..., ge=-10.0, le=10.0, description="Reward value for reinforcement learning")
+    metadata: Optional[dict] = Field(None, description="Optional metadata for RL feedback")
 
 class PipelineResponse(BaseModel):
     success: bool

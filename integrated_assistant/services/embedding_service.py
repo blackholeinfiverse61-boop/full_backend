@@ -19,7 +19,8 @@ try:
     SENTENCE_TRANSFORMERS_AVAILABLE = True
 except ImportError:
     SENTENCE_TRANSFORMERS_AVAILABLE = False
-    print("Warning: sentence-transformers not available. Using fallback embedding method.")
+    # Use logger instead of print for consistency
+    logging.warning("Warning: sentence-transformers not available. Using fallback embedding method.")
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -295,15 +296,19 @@ class EmbeddingService:
                 results = db_manager.execute_query_all('''
                     SELECT s.summary_id, s.summary_text 
                     FROM summaries s
-                    LEFT JOIN embeddings e ON s.summary_id = e.item_id AND e.item_type = 'summary'
-                    WHERE e.id IS NULL
+                    LEFT JOIN embeddings e
+                    ON s.summary_id = e.item_id AND e.item_type = 'summary'
+                    WHERE e.item_id IS NULL
                 ''')
                 
                 unindexed_summaries = results
                 indexed_count = 0
                 for summary_id, summary_text in unindexed_summaries:
-                    if self.store_embedding('summary', summary_id, summary_text):
-                        indexed_count += 1
+                    success = self.store_embedding('summary', summary_id, summary_text)
+                    if not success:
+                        logger.error(f"Failed to store embedding for summary {summary_id}")
+                        continue
+                    indexed_count += 1
                 
                 logger.info(f"Indexed {indexed_count} summaries")
                 return indexed_count
@@ -325,15 +330,19 @@ class EmbeddingService:
                 results = db_manager.execute_query_all('''
                     SELECT t.task_id, t.task_text 
                     FROM tasks t
-                    LEFT JOIN embeddings e ON t.task_id = e.item_id AND e.item_type = 'task'
-                    WHERE e.id IS NULL
+                    LEFT JOIN embeddings e
+                    ON t.task_id = e.item_id AND e.item_type = 'task'
+                    WHERE e.item_id IS NULL
                 ''')
                 
                 unindexed_tasks = results
                 indexed_count = 0
                 for task_id, task_text in unindexed_tasks:
-                    if self.store_embedding('task', task_id, task_text):
-                        indexed_count += 1
+                    success = self.store_embedding('task', task_id, task_text)
+                    if not success:
+                        logger.error(f"Failed to store embedding for task {task_id}")
+                        continue
+                    indexed_count += 1
                 
                 logger.info(f"Indexed {indexed_count} tasks")
                 return indexed_count

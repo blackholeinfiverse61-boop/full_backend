@@ -4,7 +4,7 @@ Provides endpoints for RL feedback processing and performance monitoring
 """
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Dict, List, Optional, Any
 import logging
 
@@ -19,16 +19,16 @@ router = APIRouter(prefix="/rl", tags=["reinforcement-learning"])
 
 # Pydantic models for request/response
 class FeedbackProcessingResponse(BaseModel):
-    feedback_processed: int
-    weights: Dict[str, float]
-    recommendations: Dict[str, str]
-    analysis: Dict[str, Any]
+    feedback_processed: int = Field(..., ge=0, description="Number of feedback records processed")
+    weights: Dict[str, float] = Field(..., description="Current weights of the RL agent")
+    recommendations: Dict[str, str] = Field(..., description="Recommendations for improvement")
+    analysis: Dict[str, Any] = Field(..., description="Analysis of feedback patterns")
 
 class PerformanceReportResponse(BaseModel):
-    current_weights: Dict[str, float]
-    latest_analysis: Dict[str, Any]
-    total_feedback_cycles: int
-    last_updated: str
+    current_weights: Dict[str, float] = Field(..., description="Current weights of the RL agent")
+    latest_analysis: Dict[str, Any] = Field(..., description="Latest feedback analysis")
+    total_feedback_cycles: int = Field(..., ge=0, description="Total number of feedback cycles")
+    last_updated: str = Field(..., description="Timestamp of last update")
 
 @router.post("/process_feedback", response_model=FeedbackProcessingResponse)
 async def process_feedback():

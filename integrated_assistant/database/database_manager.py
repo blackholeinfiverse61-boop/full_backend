@@ -7,6 +7,9 @@ import sqlite3
 import logging
 from typing import List, Tuple, Optional, Any
 
+# Import config
+from config.config import config
+
 # Set up logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -14,16 +17,83 @@ logger = logging.getLogger(__name__)
 class DatabaseManager:
     """Simple database manager for SQLite operations."""
     
-    def __init__(self, db_path: str = "assistant_demo.db"):
-        self.db_path = db_path
+    def __init__(self, db_path: Optional[str] = None):
+        # Use provided db_path or fallback to config
+        self.db_path = db_path or config.DATABASE_PATH
         self.initialized = False
+        # Immediately remove feedback table if it exists to eliminate redundancy
+        self._remove_feedback_table()
+        # Ensure foreign key constraints are properly set
+        self._ensure_foreign_key_constraints()
     
-    def table_exists(self, cursor, table_name):
+    def _remove_feedback_table(self) -> None:
+        """Immediately remove feedback table if it exists."""
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            
+            # Check if feedback table exists and drop it
+            if self.table_exists(cursor, 'feedback'):
+                cursor.execute('DROP TABLE feedback')
+                logger.info("Dropped feedback table to remove redundancy")
+                conn.commit()
+            
+            conn.close()
+        except Exception as e:
+            logger.error(f"Error removing feedback table: {e}")
+    
+    def _ensure_foreign_key_constraints(self) -> None:
+        """Ensure the responses table has proper foreign key constraints with CASCADE."""
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            
+            # Check if responses table exists
+            if self.table_exists(cursor, 'responses'):
+                # Check the current schema
+                cursor.execute('SELECT sql FROM sqlite_master WHERE type="table" AND name="responses"')
+                result = cursor.fetchone()
+                
+                if result and 'ON DELETE CASCADE' not in result[0]:
+                    logger.info("Adding ON DELETE CASCADE constraint to responses table")
+                    # We need to recreate the table with the proper constraint
+                    cursor.execute('''
+                        CREATE TABLE responses_new (
+                            response_id TEXT PRIMARY KEY,
+                            task_id TEXT,
+                            user_id TEXT,
+                            response_text TEXT,
+                            tone TEXT,
+                            status TEXT,
+                            timestamp TEXT,
+                            FOREIGN KEY (task_id) REFERENCES tasks (task_id)
+                                ON DELETE CASCADE
+                        )
+                    ''')
+                    
+                    # Copy data from old table to new table
+                    cursor.execute('''
+                        INSERT INTO responses_new 
+                        SELECT response_id, task_id, user_id, response_text, tone, status, timestamp 
+                        FROM responses
+                    ''')
+                    
+                    # Drop old table and rename new table
+                    cursor.execute('DROP TABLE responses')
+                    cursor.execute('ALTER TABLE responses_new RENAME TO responses')
+                    conn.commit()
+                    logger.info("Successfully added ON DELETE CASCADE constraint to responses table")
+            
+            conn.close()
+        except Exception as e:
+            logger.error(f"Error ensuring foreign key constraints: {e}")
+    
+    def table_exists(self, cursor, table_name: str) -> bool:
         """Check if a table exists in the database."""
         cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table_name,))
         return cursor.fetchone() is not None
     
-    def initialize(self):
+    def initialize(self) -> None:
         """Initialize the database with all required tables."""
         if self.initialized:
             logger.info("Database already initialized")
@@ -82,24 +152,6 @@ class DatabaseManager:
             else:
                 logger.info("Tasks table already exists")
             
-            # Create feedback table if it doesn't exist
-            if not self.table_exists(cursor, 'feedback'):
-                cursor.execute('''
-                    CREATE TABLE feedback (
-                        feedback_id TEXT PRIMARY KEY,
-                        summary_id TEXT,
-                        task_id TEXT,
-                        rating TEXT NOT NULL,
-                        comment TEXT,
-                        timestamp TEXT NOT NULL,
-                        FOREIGN KEY (summary_id) REFERENCES summaries (summary_id),
-                        FOREIGN KEY (task_id) REFERENCES tasks (task_id)
-                    )
-                ''')
-                logger.info("Created feedback table")
-            else:
-                logger.info("Feedback table already exists")
-            
             # Create embeddings table exactly as it was in the past database manager
             if not self.table_exists(cursor, 'embeddings'):
                 cursor.execute('''
@@ -129,6 +181,7 @@ class DatabaseManager:
                         status TEXT,
                         timestamp TEXT,
                         FOREIGN KEY (task_id) REFERENCES tasks (task_id)
+                            ON DELETE CASCADE
                     )
                 ''')
                 logger.info("Created responses table")
